@@ -19,9 +19,9 @@ const shapeOf = (s) => { const n = new Map(); for (const x of s.links[0].seen) {
 // which days did we really watch? minutes with a poll, 5:00 to 23:00 Brisbane time
 const watched = new Map(), pollTimes = [], pollDay = []; let first = Infinity, last = 0;
 for (const f of files('polls')) for (const p of rows(f)) { pollTimes.push(p.time); pollDay.push(f.slice(6, 16)); first = Math.min(first, p.time); last = Math.max(last, p.time); const d = f.slice(6, 16), s = (p.time + 36000) % 86400; if (!watched.has(d)) watched.set(d, new Set()); if (s >= 18000 && s < 82800) watched.get(d).add(Math.floor(s / 60)); }
-// how the feed was read lately: seconds between 2 looks (middle value of the last 200), and the share of the latest day's stop times
+// how the feed was read lately: seconds between 2 looks (middle value of the last 12), and the share of the latest day's stop times
 // that were last seen more than a minute before the vehicle was due (a forecast, not a measured arrival)
-const gaps = pollTimes.slice(-201).map((t, i, a) => t - a[i - 1]).slice(1).sort((a, b) => a - b), gap = gaps.length ? gaps[gaps.length >> 1] : 30;
+const gaps = pollTimes.slice(-13).map((t, i, a) => t - a[i - 1]).slice(1).sort((a, b) => a - b), gap = gaps.length ? gaps[gaps.length >> 1] : 30;
 const latest = files('stops').at(-1), leads = latest ? rows(latest).map((r) => r.lead).filter((x) => x != null) : [];
 const fore = leads.length ? Math.round(100 * leads.filter((x) => x > 60).length / leads.length) : 0;
 const full = [...watched].filter(([, m]) => m.size >= 0.9 * 1080).map(([d]) => d), use = full.length ? full : [...watched.keys()];
