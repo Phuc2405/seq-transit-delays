@@ -4,7 +4,7 @@ name: Read the feed
 
 on:
   schedule:
-    - cron: '*/5 * * * *'   # the shortest GitHub allows; a run can start late or be skipped when GitHub is busy
+    - cron: '2-59/5 * * * *'   # every 5 minutes, the shortest GitHub allows, kept off the busy start of the hour; a run can start late or be skipped
   workflow_dispatch:
 
 permissions:
