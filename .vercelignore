@@ -1,5 +1,9 @@
 /data
 /data-5min
+/public/data
+/.github
+/store
+/out
 /node_modules
 /tests
 /scripts
