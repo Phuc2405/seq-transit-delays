@@ -1,0 +1,69 @@
+# Reads Translink's live feed about every 5 minutes, adds it to the stored days, works out the page's numbers
+# and publishes them. Nothing stays running between two readings: what has to be kept is on the `data` branch.
+name: Read the feed
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # the shortest GitHub allows; a run can start late or be skipped when GitHub is busy
+  workflow_dispatch:
+
+permissions:
+  contents: write    # the `data` branch
+  pages: write       # the published numbers
+  id-token: write
+
+concurrency:
+  group: read-the-feed
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: data
+          path: store
+          fetch-depth: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 24
+
+      - name: One look at the feed
+        run: node scripts/collect-once.mjs
+        env:
+          SEQ_DATA: store
+
+      - name: Keep what was read
+        working-directory: store
+        run: |
+          git checkout -q --orphan next
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Data up to $(date -u +%FT%TZ)"
+          git push -q -f origin next:data
+
+      - name: Work out the numbers
+        run: node --max-old-space-size=6144 scripts/analyse.mjs > /dev/null
+        env:
+          SEQ_DATA: store
+          SEQ_OUT: out/data
+
+      - name: Pack the numbers
+        if: ${{ !github.event.repository.private }}
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf   # v5.0.1
+        with:
+          path: out
+          retention-days: 1
+
+  publish:
+    needs: read
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+    steps:
+      - name: Publish the numbers
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5.0.1

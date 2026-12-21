@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where are Brisbane's buses delayed?</title>
+<meta name="description" content="Which bus, train, ferry or tram route in South East Queensland ends late most often, where on the way it loses time, and how early or late one of them is at each stop.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="head">
+    <div>
+      <h1>Where are Brisbane's buses delayed?</h1>
+      <p id="basis">Loading the saved data.</p>
+    </div>
+    <p id="live" class="live" aria-live="polite"></p>
+  </div>
+  <div class="viewrow">
+  <div id="scope" class="scope"></div>
+  <nav role="tablist" aria-label="Views">
+    <button role="tab" id="t-ov" data-g="ov" aria-controls="ov" aria-selected="true">Overview</button>
+    <button role="tab" id="g-find" data-g="find" aria-controls="find" aria-selected="false" tabindex="-1">Routes and roads</button>
+    <button role="tab" id="g-trip" data-g="trip" aria-controls="trip" aria-selected="false" tabindex="-1">Your trip</button>
+  </nav>
+  </div>
+</header>
+<main>
+  <section id="ov" role="tabpanel" aria-labelledby="t-ov">
+    <p class="lead"><b id="ovq">How are Brisbane's buses running?</b> The whole network on one screen. Click a route or a piece of road to see more about it.</p>
+    <div id="ovout" class="ov"></div>
+  </section>
+  <div id="find" role="tabpanel" aria-labelledby="g-find" hidden>
+  <div class="views" role="tablist" aria-label="Routes and roads">
+    <button role="tab" id="t-rt" data-g="find" aria-controls="rt" aria-selected="true">Which route to improve</button>
+    <button role="tab" id="t-fix" data-g="find" aria-controls="fix" aria-selected="false" tabindex="-1">Where on the road</button>
+  </div>
+  <section id="rt" role="tabpanel" aria-labelledby="t-rt">
+    <div id="rtout"></div>
+  </section>
+  <section id="fix" role="tabpanel" aria-labelledby="t-fix" hidden>
+    <div id="modes" class="modes">
+      <span id="modelab" class="modelab">Look at it</span>
+      <div class="seg" role="group" aria-labelledby="modelab">
+        <button type="button" id="m-road" aria-pressed="true">By road</button>
+        <button type="button" id="m-bus" aria-pressed="false">By bus route</button>
+      </div>
+      <label class="inline" id="pickwrap" hidden>Route <select id="pickroute"></select></label>
+      <span id="modehint" class="soft"></span>
+    </div>
+    <div class="split">
+      <div class="mapbox">
+        <div id="map" class="map" aria-label="Map of the road sections where buses lose the most time"></div>
+        <label class="onmap"><input type="checkbox" id="showbuses"> Show buses right now</label>
+        <div id="fixkey" class="legend"></div>
+      </div>
+      <div class="side">
+        <div id="detail"></div>
+        <div id="rankby" class="rankby"><h2 id="listhead">Pieces of road that hold up the most buses</h2></div>
+        <ol id="list" class="bars"></ol>
+        <button id="more" class="link" hidden>Show all</button>
+      </div>
+    </div>
+  </section>
+  </div>
+  <div id="trip" role="tabpanel" aria-labelledby="g-trip" hidden>
+  <div class="views" role="tablist" aria-label="Your trip">
+    <button role="tab" id="t-go" data-g="trip" aria-controls="go" aria-selected="true">From A to B</button>
+    <button role="tab" id="t-catch" data-g="trip" aria-controls="catch" aria-selected="false" tabindex="-1">Catch a ride</button>
+    <button role="tab" id="t-life" data-g="trip" aria-controls="life" aria-selected="false" tabindex="-1">Late or early at each stop</button>
+  </div>
+  <section id="go" role="tabpanel" aria-labelledby="t-go">
+    <p class="lead"><b>How long should I allow from A to B?</b> Type 2 places or put them on the map. Add a time to arrive by to see when to leave.</p>
+    <div class="filters">
+      <label>From (A) <span class="pick"><input id="from" type="search" list="places" autocomplete="off" placeholder="Stop, street or place"><button type="button" id="pinA" class="go" aria-pressed="false">Set on map</button><button type="button" id="gpsA" class="go">Use my location</button></span></label>
+      <label>To (B) <span class="pick"><input id="to" type="search" list="places" autocomplete="off" placeholder="Stop, street or place"><button type="button" id="pinB" class="go" aria-pressed="false">Set on map</button></span></label>
+      <label>Arrive by (optional) <input id="by" type="time"></label>
+      <label>Changes
+        <select id="change">
+          <option value="yes">Direct, or with 1 change</option>
+          <option value="no">Direct only</option>
+        </select>
+      </label>
+    </div>
+    <p id="gonote" class="soft" hidden></p>
+    <datalist id="places"></datalist>
+    <div class="split wideright">
+      <div class="mapbox"><div id="gomap" class="map" aria-label="Map with place A, place B and the way between them. Drag A or B to move it."></div></div>
+      <div class="side"><div id="goout"></div></div>
+    </div>
+  </section>
+  <section id="catch" role="tabpanel" aria-labelledby="t-catch" hidden>
+    <p class="lead"><b>When do I leave to catch my bus, train, ferry or tram?</b> Click a stop on the map or pick a route. For the walk: click where you are, or type a place.</p>
+    <div class="filters">
+      <label>Where are you now? <span class="pick"><input id="me" type="search" list="places" autocomplete="off" placeholder="Stop, street or place"><button type="button" id="gps" class="go">Use my location</button></span></label>
+      <label>Route <select id="croute"></select></label>
+      <label>Get on at <select id="cstop"></select></label>
+    </div>
+    <p id="catchempty" class="empty" hidden></p>
+    <div class="split wideright" id="catchbody">
+      <div class="mapbox"><div id="catchmap" class="map" aria-label="Map with your place, the stop where you get on, and the vehicles of this route that are on their way now. Click a stop to get on there, or the map to say where you are."></div><div id="catchhint" class="maphint" hidden>Zoom in to see the stops</div></div>
+      <div class="side"><div id="catchout"></div></div>
+    </div>
+  </section>
+  <section id="life" role="tabpanel" aria-labelledby="t-life" hidden>
+    <p class="lead" data-say><b data-say>How early or late is a bus at each stop?</b> Pick a route and 2 of its stops. The big number is how late the bus is where you get off.</p>
+    <div class="filters">
+      <label>Route <select id="route"></select></label>
+      <label data-say>From stop <select id="sfrom"></select></label>
+      <label data-say>To stop <select id="sto"></select></label>
+      <label data-say>Which bus <select id="run"></select></label>
+    </div>
+    <p id="tripempty" class="empty" hidden></p>
+    <div id="tripbody">
+      <div id="tripnums" class="tiles"></div>
+      <div class="split wideright">
+        <div class="mapbox">
+          <div id="tripmap" class="map" data-say aria-label="Map of the stops of this trip, coloured by how early or late the bus is"></div>
+          <div id="tripmapkey" class="legend col"></div>
+        </div>
+        <div class="side" id="tripside">
+          <div id="tripkey" class="key"></div>
+          <div id="tripchart" class="chart"></div>
+          <details class="tablefold"><summary>Show as a table</summary><div id="triptable"></div></details>
+        </div>
+      </div>
+      <details class="fore">
+        <summary data-say>A bus of this route is late now. How late will it be further on?</summary>
+        <p class="lead" data-say>Pick a bus that is on the road now, or say yourself where a bus is and how late. The answer comes from what buses in the same state did before.</p>
+        <div class="filters">
+          <label data-say>Bus on the road now <select id="fbus"></select></label>
+          <label data-say>The bus is at <select id="fat"></select></label>
+          <label>Minutes late there (minus = early) <input id="flate" type="number" step="0.5" min="-30" max="120" value="3"></label>
+        </div>
+        <div id="foreout"></div>
+      </details>
+    </div>
+  </section>
+  </div>
+  <details id="how" class="howfold"><summary>How the numbers on this tab are made</summary><div id="howout" class="prose"></div></details>
+</main>
+<footer>
+  <p>Data: <a href="https://translink.com.au/about-translink/open-data">Translink, Queensland Government</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. It was changed here: joined, summarised and turned into estimates. This is an independent project. Translink and the Queensland Government are not involved in this page and have not approved it.</p>
+  <p>The data may be late, incomplete or wrong, and comes with no warranty. Please do not rely on it for a trip that matters. By using this page you accept that neither its author nor the State of Queensland is responsible for loss from using it.</p>
+</footer>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js" type="module"></script>
+</body>
+</html>

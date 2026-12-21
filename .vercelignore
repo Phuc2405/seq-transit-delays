@@ -1,0 +1,9 @@
+/data
+/data-5min
+/node_modules
+/tests
+/scripts
+/*.bat
+/README.md
+/server.mjs
+.env*

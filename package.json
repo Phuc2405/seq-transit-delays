@@ -1,0 +1,9 @@
+{
+  "name": "seq-transit-delays",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "If one road section in Brisbane could be fixed, which one would take away the most bus delay?",
+  "scripts": { "start": "node server.mjs", "test": "node --test tests/*.test.js" },
+  "engines": { "node": ">=20" }
+}

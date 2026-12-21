@@ -1,0 +1,15 @@
+Copyright (c) 2026 Phuc2405. All rights reserved.
+
+This repository is published so that the work can be read and checked. No licence is granted.
+You may not copy, change, merge, publish, distribute, sublicense or sell this code, its texts or its page
+design, in whole or in part, without written permission from the copyright holder.
+Viewing the repository on GitHub, and forking it there as GitHub's terms of service allow, gives no further rights.
+
+Not covered by this notice, and under their own terms:
+- Data from Translink, Queensland Government: Creative Commons Attribution 4.0 (CC BY 4.0). The files on the
+  `data` branch and the published numbers are that data, changed and summarised here.
+- Leaflet: BSD 2-Clause licence, see public/vendor/leaflet-LICENSE.txt.
+- Map tiles: (c) OpenStreetMap contributors.
+
+This is an independent project. Translink and the Queensland Government are not involved in it and do not endorse it.
+The software and the numbers are provided as they are, without warranty of any kind.
