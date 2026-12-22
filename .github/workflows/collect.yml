@@ -31,6 +31,11 @@ jobs:
           ref: data
           path: store
           fetch-depth: 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: history   # the kept days, for "this week against the week before"
+          path: history
+          fetch-depth: 1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
         with:
           node-version: 24
@@ -60,6 +65,7 @@ jobs:
         run: node --max-old-space-size=12288 scripts/analyse.mjs > /dev/null
         env:
           SEQ_DATA: store
+          SEQ_KEEP: history
           SEQ_OUT: out/data
 
       - name: Pack the numbers

@@ -15,7 +15,7 @@ const up = (s) => s[0].toUpperCase() + s.slice(1);
 // lit('bus') keeps a word as written (a bus leg inside the train view): an invisible mark in front, taken out again when the text is put on screen
 const lit = (s) => '\u2060' + s;
 // the words inside the name of a stop are left alone: "Elizabeth Street Stop 82", "Capalaba bus station, stop A", "Carina Bus Depot"
-const WORD = /\u2060?\b(?:[Bb]us(?:es)?(?! (?:[Ss]tation|[Dd]epot|[Ii]nterchange))|roads?|(?<!routing |arrivals? |temp )[Ss]tops?(?! ?\d| [A-Z]\b))\b/g;
+const WORD = /\u2060?\b(?:[Bb]us(?:es)?(?! (?:[Ss]tation|[Dd]epot|[Ii]nterchange))|roads?|(?<!routing |[Aa]rrivals? |[Tt]emp(?:orary)? )[Ss]tops?(?! ?\d| [A-Z]\b))\b/g;
 const words = (s) => (typeof s !== 'string' ? s : (SWAP ? s.replace(WORD, (m) => (m[0] === '\u2060' ? m : SWAP[m])) : s).replaceAll('\u2060', ''));
 function speak(mode) {
   V = VOC[mode] || VOC.bus;
@@ -111,16 +111,36 @@ function overview() {
   const hours = el('div', { class: 'card' }, el('h2', { class: 'sub', textContent: 'When do trips end late?' }),
     el('p', { class: 'soft', textContent: worst ? `Share of trips that ended late, for each hour of the day. Worst so far: ${HOUR(worst.hr)} to ${HOUR((worst.hr + 1) % 24)}, ${worst.p}% of ${fmt(worst.n)} trips. An hour with fewer than ${FEW} trips is left empty.` : 'No hour has enough trips yet.' }),
     el('div', { class: 'hours', role: 'img', 'aria-label': 'Bar chart: share of trips that ended late, for each hour of the day. The numbers are in the table below.' }, ...cols), table);
-  // 3. where to look
+  // 3. the last 7 days against the 7 before: only when there are enough days read from morning to night (twoWeeks in lib/history.js)
+  const weeks = weekCard(D.weeks);
+  // 4. where to look
   const rrow = (r) => el('li', {}, el('button', { type: 'button', title: `Look up route ${r.route}`, onclick: () => lookUp(r.route) }, el('b', { textContent: r.route }), el('span', { class: 'nm', textContent: r.long }), bar3(r.lateTrips, Math.max(0, 100 - r.lateTrips - (r.earlyTrips || 0)), r.earlyTrips || 0), el('span', { class: 'num', textContent: r.lateTrips + '% late' })));
   const best = solid.slice().sort((x, y) => x.lateTrips - y.lateTrips || y.trips - x.trips).slice(0, 5);
   const held = D.sections.map((x, i) => ({ x, i })).filter((o) => o.x.buses >= SOLID && o.x.held).sort((p, q) => q.x.held - p.x.held).slice(0, 5);
   const prow = ({ x, i }) => el('li', {}, el('button', { type: 'button', title: 'Show this piece of road on the map', onclick: () => openPiece(i) }, el('span', { class: 'nm wide2', textContent: x.name }), el('span', { class: 'num', textContent: `${nice(x.held / d)} ${when()}` })));
   const box = (title, note, rows, more) => el('div', { class: 'card' }, el('h2', { class: 'sub', textContent: title }), el('p', { class: 'soft', textContent: note }), rows.length ? el('ol', { class: 'toplist' }, ...rows) : el('p', { class: 'soft', textContent: 'Not enough data yet.' }), more);
-  out.replaceChildren(tiles, hours, el('div', { class: 'key' }, el('span', {}, el('i', { class: 'late' }), 'late: more than 5 min behind'), el('span', {}, el('i', { class: 'ok' }), 'on time'), el('span', {}, el('i', { class: 'early' }), 'early: more than 1 min ahead')), el('div', { class: 'ovcols' },
+  out.replaceChildren(tiles, weeks ? el('div', { class: 'ovpair' }, hours, weeks) : hours, el('div', { class: 'key' }, el('span', {}, el('i', { class: 'late' }), 'late: more than 5 min behind'), el('span', {}, el('i', { class: 'ok' }), 'on time'), el('span', {}, el('i', { class: 'early' }), 'early: more than 1 min ahead')), el('div', { class: 'ovcols' },
     box('Routes that end late most often', `Of the ${solid.length} routes seen on at least ${SOLID} trips.`, solid.slice(0, 5).map(rrow), link(`All ${solid.length} routes, and why`, () => open($('t-rt')))),
     box('Routes that keep to the timetable best', 'The smallest share of late trips.', best.map(rrow), link('Look up any route', () => { open($('t-rt')); $('rtfind')?.focus(); })),
     box('Pieces of road that hold up the most buses', 'Held up: the bus loses 1 minute or more there.', held.map(prow), link('See them on the map', () => { const built = !!map; if (!built) routeSel = ''; open($('t-fix')); if (built) setMode(''); }))));
+}
+function weekCard(W) {
+  if (!W) return null;
+  const dayOf = (d, o) => new Date(d + 'T12:00:00+10:00').toLocaleDateString('en-AU', { ...BNE, ...o }), wd = (d) => dayOf(d, { weekday: 'short' }), dm = (d) => dayOf(d, { day: 'numeric', month: 'short' });
+  const mid = (m) => { const k = Math.ceil(Math.abs(m)), w = m > 0 ? 'late' : 'early'; return !m ? 'on time' : k === 1 ? `less than 1 min ${w}` : `${k - 1} to ${k} min ${w}`; };
+  const diff = W.now.late - W.before.late, ok = (p) => p.now && p.now.trips >= FEW && p.before.trips >= FEW, top = Math.max(10, ...W.pairs.filter(ok).flatMap((p) => [p.now.late, p.before.late]));
+  const bar = (x, c) => { const i = el('i', { class: c }); i.style.height = Math.max(2, (100 * x.late) / top) + '%'; return i; };
+  const why = (p) => (p.now ? 'too few trips to judge' : 'not read from morning to night in both weeks');
+  const cols = W.pairs.map((p) => el('div', { class: 'wk', tabindex: 0, title: ok(p) ? `${wd(p.date)} ${dm(p.date)}: ${p.now.late}% of ${fmt(p.now.trips)} trips ended late. A week before, ${dm(p.was)}: ${p.before.late}% of ${fmt(p.before.trips)}` : `${wd(p.date)} ${dm(p.date)}: ${why(p)}` },
+    el('div', { class: 'col' }, ok(p) ? el('em', { textContent: p.now.late + '%' }) : null, ok(p) ? el('div', { class: 'two' }, bar(p.before, 'was'), bar(p.now, 'now')) : el('small', { textContent: 'left out' })), el('span', { textContent: wd(p.date) })));
+  const cell = (x, p) => el('td', { textContent: ok(p) ? `${x.late}% of ${fmt(x.trips)}` : 'left out' });
+  const xmas = W.pairs.some((p) => ok(p) && [p.date, p.was].some((d) => d.slice(5) >= '12-24' || d.slice(5) <= '01-01'));
+  return el('div', { class: 'card' }, el('h2', { class: 'sub', textContent: 'Better or worse than the week before?' }),
+    el('p', { class: 'soft' }, el('b', { textContent: diff ? `${diff < 0 ? 'Better' : 'Worse'}: ${W.now.late}% of trips ended late` : `The same: ${W.now.late}% of trips ended late` }), diff ? ` in the last 7 days, ${W.before.late}% in the 7 days before.` : ' in the last 7 days and in the 7 days before.', xmas ? ' Christmas and New Year are in these days, so compare with care.' : ''),
+    el('div', { class: 'weeks', role: 'img', 'aria-label': 'Bar chart: share of trips that ended late on each of the last 7 days, next to the same weekday a week before. The numbers are in the table below.' }, ...cols),
+    el('div', { class: 'key' }, el('span', {}, el('i', { class: 'was' }), '7 days before'), el('span', {}, el('i', { class: 'now' }), 'last 7 days')),
+    el('details', { class: 'fold' }, el('summary', { textContent: 'Show the numbers' }), el('table', { class: 'hrt' }, el('thead', {}, el('tr', {}, el('th', { textContent: 'Trips that ended late' }), el('th', { textContent: '7 days before' }), el('th', { textContent: 'Last 7 days' }))),
+      el('tbody', {}, ...W.pairs.map((p) => el('tr', {}, el('td', { textContent: `${wd(p.date)} ${dm(p.was)} and ${dm(p.date)}` }), cell(p.before, p), cell(p.now, p))), el('tr', {}, el('td', { textContent: 'The middle trip ended' }), el('td', { textContent: mid(W.before.middle) }), el('td', { textContent: mid(W.now.middle) }))))));
 }
 function lookUp(r) { open($('t-rt')); const b = $('rtfind'); if (!b) return; b.value = r; b.dispatchEvent(new Event('input')); }
 function openPiece(i) { const built = !!map; if (!built) routeSel = ''; open($('t-fix')); if (!D.sections.length) return; if (built) setMode(''); if (S.has(i)) pick(i, true); }
@@ -178,7 +198,7 @@ function openRoad(r, i) { const built = !!map; if (!built) routeSel = r; open($(
 // A rate and a middle value: neither grows as more data comes in.
 const SHOWN = 40, SOLID = 20, OWN = 5;   // by road: the 40 worst sections that at least 20 buses were seen on. By route: sections with at least 5 of its buses
 let routeSel = '', lastRoute = '', order = [], pos = [], step, tones; const S = new Map();
-const denom = () => D.dayCount || D.hours || 1, when = () => (D.dayCount ? `per ${D.kind}` : 'per hour');
+const denom = () => (D.dayCount && D.len) || D.dayCount || D.hours || 1, when = () => (D.dayCount ? `per ${D.kind}` : 'per hour');
 const nice = (n) => (n >= 10 ? fmt(Math.round(n)) : String(Math.round(n * 10) / 10));
 const secs = (n) => (n >= 60 ? `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} sec` : ''}` : `${n} sec`);
 const own = (s, r = routeSel) => s.routes.find((x) => x[0] === r);
@@ -842,7 +862,7 @@ function retell() {
 function how() {
   const Q = D.promise, b = D.bunch, s = D.silent;
   const items = [
-    ['What does the overview count?', `Everything on it is a share, a rate or a middle value, so no number grows just because more hours were collected. A trip is judged at the last stop where its bus was seen: late is more than 5 minutes behind, early is more than 1 minute ahead. An hour of the day is drawn only when at least ${FEW} trips were seen in it. The blocks at the bottom are the top 5 of "Routes and roads".`, 'ov'],
+    ['What does the overview count?', `Everything on it is a share, a rate or a middle value, so no number grows just because more hours were collected. A trip is judged at the last stop where its bus was seen: late is more than 5 minutes behind, early is more than 1 minute ahead. An hour of the day is drawn only when at least ${FEW} trips were seen in it. The blocks at the bottom are the top 5 of "Routes and roads".${D.weeks ? ' "The week before" puts each of the last 7 finished days next to the same weekday 7 days earlier. A weekday is left out when the feed was not read for at least 90% of 5 am to 11 pm on both days.' : ''}`, 'ov'],
     ['How are routes ranked?', `By the share of a route's trips that ended more than 5 minutes late, at the last stop where each bus was seen. A share does not grow as more data comes in, and a busy route does not rank higher just because it has more buses. The bar splits the trips of a route in 3: late (more than 5 minutes behind), on time, and early (more than 1 minute ahead). "The typical bus" is the middle trip, so a route can have an early typical bus and still many late trips: its trips then fall in 2 groups, often by time of day. Routes with fewer than 20 trips seen are not ranked, but any route can be looked up. "What it looks like" comes from the stop pattern of that route with the most buses: late by the same amount each time points to the timetable, late only on some trips points to ${D.mode === 'bus' ? 'traffic' : 'a cause that changes from trip to trip'}.`, 'find'],
     ['How does A to B work with a change?', 'The page takes every route that passes a stop near A and every route that reaches a stop near B, of any kind (bus, train, ferry, tram), and looks for a place where the 2 meet: the same stop, or 2 stops at most 250 m apart. Then it follows each real run of the first route to that place and looks which one really came next there, after the walk and at least 1 minute. So the wait is measured, not read from the timetable. Where several routes run between the same 2 stops, any of them counts, because you take the one that comes first. A way with a change is shown only when it is at most 15 minutes slower than the best direct one. Only 1 change is looked for.', 'trip'],
     ['How is a late one forecast?', 'Take a bus that is, say, 4 minutes late at one stop. The page looks up the buses of the same route that were about as late at that stop (within 2 minutes) and what each of them won or lost by every later stop. The middle of those is the most likely lateness; the share that ended more than 5 minutes late is the chance. When fewer than 8 buses were about as late, all buses seen at that stop are used. It knows nothing about today: no accident, no rain, no event. The same is done for a train, ferry or tram.', 'trip'],
@@ -872,7 +892,7 @@ try {
   const R = await get('data/report.json'), want = new URLSearchParams(location.search).get('show'), sc = R.scopes.find((s) => s.id === want) || R.scopes[0];
   D = { ...R, ...(await get(`data/scope/${sc.id}.json`)) };
   scopeBar(R, sc); speak(D.mode); retell();
-  const span = D.dayCount ? `${D.dayCount} ${D.kind}${D.dayCount > 1 ? 's' : ''}` : `${D.hours} hours of data`;
+  const span = D.dayCount ? `${D.dayCount} ${D.kind}${D.dayCount > 1 ? 's' : ''}${D.today ? ' and today so far' : ''}` : `${D.hours} hours of data`;
   $('basis').textContent = D.trips ? `${fmt(D.trips)} ${V.one} ${D.trips === 1 ? 'trip' : 'trips'}, ${fmt(D.visits)} ${D.visits === 1 ? V.stop : V.stops}, ${span} up to ${clock(D.last)}.${D.gap >= 120 ? ` Read about every ${Math.round(D.gap / 60)} min.` : ''}` : `No ${V.many} seen yet.`;
   overview(); routesTab(); how();
   const [h, ...arg] = location.hash.replace(/^#\/?/, '').split(':'), t = leaves.find((x) => x.getAttribute('aria-controls') === h) || (tops.some((x) => x.dataset.g === h) ? firstOf(h) : null);

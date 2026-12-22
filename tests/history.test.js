@@ -22,3 +22,23 @@ test('the watched minutes leave out what lies between 2 readings more than 15 mi
   const at = (h) => Date.parse('2026-12-21T00:00:00+10:00') / 1000 + h * 3600, every = (from, to, step) => Array.from({ length: Math.round((to - from) * 3600 / step) + 1 }, (_, i) => at(from) + i * step);
   assert.equal(watched('2026-12-21', every(0, 24, 310)), 1080); assert.equal(watched('2026-12-21', [...every(4, 9, 300), ...every(15, 24, 300)]), 720);
 });
+import { daysToUse, hoursRead, twoWeeks } from '../lib/history.js';
+const at = (d, h) => Date.parse(d + 'T00:00:00+10:00') / 1000 + h * 3600, reads = (d, from, to, step = 310) => { const l = []; for (let t = at(d, from); t <= at(d, to); t += step) l.push(t); return l; };
+test('hours of watching do not depend on how often the feed is read', () => {
+  assert.equal(Math.round(hoursRead(reads('2026-12-22', 0, 12, 30))), 12); assert.equal(Math.round(hoursRead(reads('2026-12-22', 0, 12, 310))), 12);
+  assert.equal(Math.round(hoursRead([...reads('2026-12-22', 0, 6), ...reads('2026-12-22', 12, 18)])), 12);
+});
+test('days read in part are used until there is a whole one, then only whole weekdays and the day still going on', () => {
+  const mon = ['2026-12-21', reads('2026-12-21', 5, 12)], tue = ['2026-12-22', reads('2026-12-22', 0, 24)], wed = ['2026-12-23', reads('2026-12-23', 0, 9)], fri = ['2026-12-25', reads('2026-12-25', 0, 24)], sat = ['2026-12-26', reads('2026-12-26', 0, 9)];
+  assert.deepEqual(daysToUse(new Map([mon])), { days: ['2026-12-21'], whole: [], today: false, kind: '' });
+  assert.deepEqual(daysToUse(new Map([mon, tue, wed])), { days: ['2026-12-22', '2026-12-23'], whole: ['2026-12-22'], today: true, kind: 'weekday' });
+  assert.deepEqual(daysToUse(new Map([mon, tue, fri, sat])), { days: ['2026-12-22', '2026-12-25'], whole: ['2026-12-22', '2026-12-25'], today: false, kind: 'weekday' });
+});
+test('2 weeks are compared weekday by weekday, and only days read from morning to night', () => {
+  const mk = (date, late, watched = 1080) => ({ date, read: { watched }, routes: { 'bus|7': { area: 'brisbane', hours: { 7: { 0: 100 - late, 8: late } } }, 'train|A': { hours: { 7: { 9: 50 } } } } });
+  const date = (i) => new Date(Date.parse('2026-12-21T00:00Z') + i * 864e5).toISOString().slice(0, 10), bus = (k) => k.startsWith('bus|');
+  const all = Array.from({ length: 14 }, (_, i) => mk(date(i), i < 7 ? 20 : 10, i === 0 ? 693 : 1080)), w = twoWeeks(all, bus);
+  assert.equal(w.before.late, 20); assert.equal(w.now.late, 10); assert.equal(w.now.trips, 600);   // Monday is left out on both sides
+  assert.deepEqual([w.pairs[0].date, w.pairs[0].was, w.pairs[0].now], ['2026-12-28', '2026-12-21', null]); assert.equal(w.pairs[6].date, '2027-01-03');
+  assert.equal(twoWeeks(all.slice(0, 11), bus), null); assert.equal(twoWeeks([], bus), null); assert.equal(twoWeeks(all, (k) => k === 'ferry|X'), null);
+});

@@ -233,6 +233,18 @@ span.soft { color:var(--soft) }
 .hr:hover .col i, .hr:focus .col i { filter:brightness(.85) }
 .hr > span { font-size:11px; color:var(--soft); text-align:center; white-space:nowrap; visibility:hidden; height:16px }
 .hr:nth-child(3n+1) > span { visibility:visible }
+.ovpair { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:12px }
+.weeks { display:flex; gap:6px; align-items:flex-end; height:150px; padding-top:18px }
+.wk { flex:1 1 0; min-width:0; display:flex; flex-direction:column; height:100%; cursor:default }
+.wk .col { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; border-bottom:1px solid var(--axis) }
+.wk .two { flex:1; min-height:0; width:100%; display:flex; gap:2px; align-items:flex-end; justify-content:center }
+.wk .two i { display:block; flex:0 1 18px; border-radius:4px 4px 0 0 }
+.was { background:var(--l1) } .now { background:var(--l2) }
+.wk em { font-style:normal; font-size:12px; line-height:1.4; visibility:hidden }
+.wk:hover em, .wk:focus em { visibility:visible; font-weight:700 }
+.wk:hover .two i, .wk:focus .two i { filter:brightness(.85) }
+.wk small { font-size:11px; line-height:1.2; color:var(--soft); text-align:center; padding-bottom:4px }
+.wk > span { font-size:12px; color:var(--soft); text-align:center; height:18px }
 .hrt { margin-top:8px; max-width:520px } .hrt td, .hrt th { padding:4px 12px; font-size:13px }
 .ovcols { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
 .ovcols .card { margin-bottom:0 }
@@ -323,7 +335,8 @@ footer a { color:var(--link) }
   .tiles, .ov .tiles { grid-template-columns:1fr 1fr }
   .ov .tile:first-child { grid-column:1/-1 }
   .ov .tile b { font-size:22px }
-  .ovcols { grid-template-columns:minmax(0,1fr) }
+  .ovcols, .ovpair { grid-template-columns:minmax(0,1fr) }
+  .ovpair { gap:0 }
   .hr > span { visibility:hidden !important }
   .hr:nth-child(6n+1) > span { visibility:visible !important }
   .hours { height:120px }
