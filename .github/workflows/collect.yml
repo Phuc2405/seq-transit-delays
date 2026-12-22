@@ -1,16 +1,16 @@
 # Reads Translink's live feed about every 5 minutes, adds it to the stored days, works out the page's numbers
 # and publishes them. Nothing stays running between two readings: what has to be kept is on the `data` branch.
+#
+# It keeps itself going: each run starts the next one. The job `next` waits on GitHub's own timer (environment
+# `every-5-minutes`, wait timer 5; no machine is held while it waits) and then starts a new run. GitHub's `schedule` is not
+# used for this: it started 1 run here in the first 9 hours. It is the safety net only, in wake.yml.
+# Stop: gh workflow disable collect.yml. Start: gh workflow enable collect.yml, then gh workflow run collect.yml.
 name: Read the feed
 
 on:
-  schedule:
-    - cron: '2-59/5 * * * *'   # every 5 minutes, the shortest GitHub allows, kept off the busy start of the hour; a run can start late or be skipped
   workflow_dispatch:
 
-permissions:
-  contents: write    # the `data` branch
-  pages: write       # the published numbers
-  id-token: write
+permissions: {}   # each job asks for what it needs
 
 concurrency:
   group: read-the-feed
@@ -20,6 +20,8 @@ jobs:
   read:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write   # the `data` branch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -62,8 +64,46 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pages: write      # the published numbers
+      id-token: write
     environment:
       name: github-pages
     steps:
       - name: Publish the numbers
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5.0.1
+
+  # Depends on no other job, so a reading that fails does not end the chain. A new run waits until this one is over, and at
+  # most one can wait (see `concurrency`), so there is never more than one chain.
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write    # start a run of this workflow
+    environment:
+      name: every-5-minutes
+      deployment: false
+    steps: &start
+      - name: Start the next reading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # should the timer ever be missing, wait here: never less than 5 minutes between two readings
+          began=$(date -d "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)" +%s || date +%s)
+          left=$((began + 300 - $(date +%s)))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          for try in 1 2 3 4 5 6 7 8; do
+            if gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/collect.yml/dispatches" -f ref=main; then exit 0; fi
+            sleep 30
+          done
+          exit 1
+
+  # A second try on another machine, for the rare time GitHub loses the first one.
+  next-again:
+    needs: next
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+    steps: *start

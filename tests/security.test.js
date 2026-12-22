@@ -32,6 +32,20 @@ test('no key, token or .env in what is published', () => {
   assert.match(read('.gitignore'), /\.env\*/); assert.match(read('.vercelignore'), /^\/data$/m);   // the collected raw data stays on the PC; '/data' and not 'data', which would also drop public/data
 });
 
+test('the scheduled job: no stored key, nothing started by outsiders, each job with the rights it needs', () => {
+  const dir = '.github/workflows', all = fs.readdirSync(path.join(ROOT, dir)).map((f) => [f, read(`${dir}/${f}`)]);
+  for (const [f, y] of all) {
+    assert.doesNotMatch(y, /secrets\.|pull_request|issue_comment|repository_dispatch|write-all/, f);
+    for (const m of y.matchAll(/uses: (\S+)/g)) assert.match(m[1], /^actions\/[\w-]+@[0-9a-f]{40}$/, f);   // GitHub's own actions, pinned
+  }
+  const y = Object.fromEntries(all)['collect.yml'].replace(/\r/g, ''), job = (n) => new RegExp(`\\n  ${n}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`).exec(y)[1];
+  assert.match(y, /\npermissions: \{\}/);
+  for (const n of ['read', 'publish']) assert.doesNotMatch(job(n), /actions: write/, n);
+  assert.match(job('next'), /name: every-5-minutes/);            // the timer
+  assert.doesNotMatch(job('next'), /needs:|contents: write/);    // a reading that fails must not end the chain
+  assert.match(y, /group: read-the-feed\n  cancel-in-progress: false/);   // never two chains
+});
+
 test('the server function answers GET only and asks only Translink', async () => {
   const res = { head: {}, setHeader(k, v) { this.head[k] = v; }, end(b) { this.body = b; } };
   await live({ method: 'POST' }, res);

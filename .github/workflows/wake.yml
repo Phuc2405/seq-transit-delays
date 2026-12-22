@@ -1,0 +1,28 @@
+# The safety net of collect.yml, which keeps itself going. GitHub starts this one when it gets to it (its schedule can be
+# hours late); if no reading is under way, it starts one. A reader that was switched off on purpose is left alone.
+name: Wake the reader
+
+on:
+  schedule:
+    - cron: '11,26,41,56 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write    # look at the runs of collect.yml and start one
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start a reading if none is under way
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reader="repos/$GITHUB_REPOSITORY/actions/workflows/collect.yml"
+          state=$(gh api "$reader" --jq .state)
+          if [ "$state" != active ]; then echo "The reader is switched off ($state): nothing to do."; exit 0; fi
+          going=$(gh api "$reader/runs?per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$going" -gt 0 ]; then echo "A reading is under way: nothing to do."; exit 0; fi
+          gh api -X POST "$reader/dispatches" -f ref=main
+          echo "::warning::The reader had stopped and was started again."
