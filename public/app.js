@@ -44,6 +44,12 @@ const clock = (t) => new Date(t * 1000).toLocaleString('en-AU', { ...BNE, weekda
 const hm = (t) => new Date(t * 1000).toLocaleString('en-AU', { ...BNE, hour: 'numeric', minute: '2-digit' });
 const hd = (s) => { const n = Date.now() / 1000; return hm(n - ((n + 36000) % 86400) + s); };   // a time of the Brisbane day, given in seconds since midnight
 const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+// what was read in the last 5 minutes is kept (the numbers change about every 5 minutes), so a view seen before opens at once
+const kept = new Map();
+function read(u) {
+  const k = kept.get(u); if (k && Date.now() - k.at < 300000) return k.p;
+  const p = get(u); kept.set(u, { at: Date.now(), p }); p.catch(() => kept.delete(u)); return p;
+}
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const INK = '#191919', GREY = '#7d8791';
 // the street map is greyed and faded in style.css, so the coloured lines are the only loud thing on it
@@ -66,7 +72,7 @@ function open(t, focus) {
   howFor();
   if (focus) focus.focus();
   history.replaceState(null, '', '#/' + t.getAttribute('aria-controls'));   // not '#fix': that would make the browser scroll down to the panel
-  if (t.id === 't-fix') { if (map) map.invalidateSize(); else fix(); }   // the map is built the first time its tab is shown
+  if (t.id === 't-fix') { map?.invalidateSize(); fix(); }   // the map is built the first time its tab is shown
   if (t.id === 't-go') { go(); goMap?.invalidateSize(); }
   if (t.id === 't-life') { life(); tripMap?.invalidateSize(); }
   if (t.id === 't-catch') { catchView(); catchMap?.invalidateSize(); }
@@ -122,7 +128,7 @@ function overview() {
   out.replaceChildren(tiles, weeks ? el('div', { class: 'ovpair' }, hours, weeks) : hours, el('div', { class: 'key' }, el('span', {}, el('i', { class: 'late' }), 'late: more than 5 min behind'), el('span', {}, el('i', { class: 'ok' }), 'on time'), el('span', {}, el('i', { class: 'early' }), 'early: more than 1 min ahead')), el('div', { class: 'ovcols' },
     box('Routes that end late most often', `Of the ${solid.length} routes seen on at least ${SOLID} trips.`, solid.slice(0, 5).map(rrow), link(`All ${solid.length} routes, and why`, () => open($('t-rt')))),
     box('Routes that keep to the timetable best', 'The smallest share of late trips.', best.map(rrow), link('Look up any route', () => { open($('t-rt')); $('rtfind')?.focus(); })),
-    box('Pieces of road that hold up the most buses', 'Held up: the bus loses 1 minute or more there.', held.map(prow), link('See them on the map', () => { const built = !!map; if (!built) routeSel = ''; open($('t-fix')); if (built) setMode(''); }))));
+    box('Pieces of road that hold up the most buses', 'Held up: the bus loses 1 minute or more there.', held.map(prow), link('See them on the map', () => { const built = mapOf === D; if (!built) routeSel = ''; open($('t-fix')); if (built) setMode(''); }))));
 }
 function weekCard(W) {
   if (!W) return null;
@@ -143,12 +149,12 @@ function weekCard(W) {
       el('tbody', {}, ...W.pairs.map((p) => el('tr', {}, el('td', { textContent: `${wd(p.date)} ${dm(p.was)} and ${dm(p.date)}` }), cell(p.before, p), cell(p.now, p))), el('tr', {}, el('td', { textContent: 'The middle trip ended' }), el('td', { textContent: mid(W.before.middle) }), el('td', { textContent: mid(W.now.middle) }))))));
 }
 function lookUp(r) { open($('t-rt')); const b = $('rtfind'); if (!b) return; b.value = r; b.dispatchEvent(new Event('input')); }
-function openPiece(i) { const built = !!map; if (!built) routeSel = ''; open($('t-fix')); if (!D.sections.length) return; if (built) setMode(''); if (S.has(i)) pick(i, true); }
+function openPiece(i) { const built = mapOf === D; if (!built) routeSel = ''; open($('t-fix')); if (!D.sections.length) return; if (built) setMode(''); if (S.has(i)) pick(i, true); }
 
 // ---- 0. which route to improve: one line per route, the one that ends late most often first
 const LOOKS = {
   steady: 'Late by about the same amount each time. The timetable looks too tight.',
-  swings: 'Fine on some trips, late on others. That looks like traffic.',
+  get swings() { return `Fine on some trips, late on others. ${D.mode === 'bus' ? 'That looks like traffic.' : 'The cause changes from trip to trip.'}`; },
   fine: 'The typical bus is close to the timetable. The late trips are the exceptions.',
   few: 'Too few buses on one stop pattern to say.'
 };
@@ -189,7 +195,7 @@ function routesTab() {
   box.oninput = () => { find = box.value.trim().toLowerCase(); draw(); };
   draw();
 }
-function openRoad(r, i) { const built = !!map; if (!built) routeSel = r; open($('t-fix')); if (!D.sections.length) return; if (built) setMode(r); if (S.has(i)) pick(i, true); }   // the first time, fix() starts in this route's view
+function openRoad(r, i) { const built = mapOf === D; if (!built) routeSel = r; open($('t-fix')); if (!D.sections.length) return; if (built) setMode(r); if (S.has(i)) pick(i, true); }   // the first time, fix() starts in this route's view
 
 // ---- 1. where buses are delayed
 // A road section is the road between 2 stops, with every route that passes it. There are 2 ways to look at it:
@@ -312,34 +318,41 @@ function setMode(r) {   // '' = by road, a route name = by bus route
   $('modehint').textContent = words(HINT[r ? 'bus' : 'road']);
   showAll = false; lines(true);
 }
+let mapOf = null;   // the view the map was filled for
 function fix() {
-  map = L.map('map').setView(home(), D.area === 'all' ? 10 : 12);
-  base(map);
-  $('showbuses').onchange = buses;
-  if (!D.sections.length) { $('fixkey').hidden = true; $('rankby').hidden = true; $('modes').hidden = true; $('detail').replaceChildren(el('p', { textContent: 'Not enough buses seen yet. A piece of road needs at least 8 buses before it is judged.' })); return; }
-  const names = [...new Set(D.sections.flatMap((s) => s.routes.map((x) => x[0])))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  $('pickroute').append(...names.map((r) => el('option', { value: r, textContent: r })));
-  $('pickroute').onchange = () => setMode($('pickroute').value);
-  const first = (D.rank || []).find((r) => r.trips >= SOLID && names.includes(r.route))?.route || names[0];   // the route that ends late most often
-  $('m-road').onclick = () => setMode(''); $('m-bus').onclick = () => setMode(lastRoute || first);
-  map.on('zoomend', place); map.on('click', () => { if (picked != null) pick(null); });
-  setMode(routeSel);
-  $('more').onclick = () => { showAll = !showAll; list(); };
+  if (mapOf === D) return;
+  if (!map) {
+    map = L.map('map'); base(map);
+    map.on('zoomend', place); map.on('click', () => { if (picked != null) pick(null); });
+    $('showbuses').onchange = buses;
+    $('pickroute').onchange = () => setMode($('pickroute').value);
+    $('m-road').onclick = () => setMode(''); $('m-bus').onclick = () => setMode(lastRoute || firstRoute());
+    $('more').onclick = () => { showAll = !showAll; list(); };
+  }
+  mapOf = D; map.setView(home(), D.area === 'all' ? 10 : 12, { animate: false });
+  const none = !D.sections.length; for (const k of ['fixkey', 'rankby', 'modes']) $(k).hidden = none;
+  $('pickroute').replaceChildren(...roadRoutes().map((r) => el('option', { value: r, textContent: r })));
+  if (!none) return setMode(routeSel);
+  lines(false); $('detail').replaceChildren(el('p', { textContent: 'Not enough buses seen yet. A piece of road needs at least 8 buses before it is judged.' }));
 }
+const roadRoutes = () => [...new Set(D.sections.flatMap((s) => s.routes.map((x) => x[0])))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+function firstRoute() { const names = roadRoutes(); return (D.rank || []).find((r) => r.trips >= SOLID && names.includes(r.route))?.route || names[0]; }   // the route that ends late most often
 
 // ---- right now
 // the view on show: one kind of vehicle and, for buses, one area. Brisbane is everything within D.inner metres of the city centre; further out the nearest centre decides.
 const areaOf = (p) => { if (metres(D.city, p) <= D.inner) return 'brisbane'; let best; for (const [id, , at] of D.areas) { const m = metres(at, p); if (!best || m < best.m) best = { m, id }; } return best.id; };
 const inView = (v) => v.mode === D.mode && (D.area === 'all' || areaOf([v.lat, v.lon]) === D.area);
 const home = () => (D.area !== 'all' && D.areas.find((a) => a[0] === D.area)?.[2]) || D.city;
+let LIVE = null;   // the last answer of the feed: every kind of vehicle is in it
+function tally(l) {
+  const here = l.vehicles.filter(inView);
+  const b = D.area === 'all' ? l.modes.find((m) => m.mode === D.mode) || { running: 0, late: 0 } : { running: here.length, late: here.filter((v) => v.delay > 300).length };
+  $('live').replaceChildren(el('b', { textContent: fmt(b.running) }), words(b.running === 1 ? ' bus running now, ' : ' buses running now, '), el('b', { textContent: fmt(b.late) }), ' over 5 min late');
+}
 async function now() {
   if (!D) return null;
-  try {
-    const l = await get('/api/live'), here = l.vehicles.filter(inView);
-    const b = D.area === 'all' ? l.modes.find((m) => m.mode === D.mode) || { running: 0, late: 0 } : { running: here.length, late: here.filter((v) => v.delay > 300).length };
-    $('live').replaceChildren(el('b', { textContent: fmt(b.running) }), words(b.running === 1 ? ' bus running now, ' : ' buses running now, '), el('b', { textContent: fmt(b.late) }), ' over 5 min late');
-    return l;
-  } catch { $('live').textContent = 'The live feed is not answering.'; return null; }
+  try { const l = await get('/api/live'); LIVE = { l, at: Date.now() }; tally(l); return l; }
+  catch { LIVE = null; $('live').textContent = 'The live feed is not answering.'; return null; }
 }
 async function buses() {
   clearInterval(busTimer); busLayer?.remove(); busLayer = null;
@@ -360,7 +373,8 @@ async function buses() {
 // ---- shared: the stop patterns, their stops, and one file per pattern (read when it is needed)
 // IX: every stop pattern. IXS: the patterns of the kind of vehicle on show (A to B may leave the area, so the area does not narrow it).
 let IX, IXS, ST, ixP, stP; const files = new Map();
-const index = () => (ixP ||= get('data/routes.json').then((x) => { IX = x; IXS = x.filter((l) => (l.mode || 'bus') === D.mode); return x; })), stopList = () => (stP ||= get('data/stops.json').then((x) => (ST = x)));
+const index = () => (ixP ||= get('data/routes.json').then((x) => { IX = x; narrow(); return x; })), stopList = () => (stP ||= get('data/stops.json').then((x) => (ST = x)));
+const narrow = () => { IXS = IX.filter((l) => (l.mode || 'bus') === D.mode); };
 const file = async (n) => { if (!files.has(n)) files.set(n, await get(`data/route/${n}.json`)); return files.get(n); };
 const mark = (c, w) => { const i = el('i'); i.style.background = c; if (w) i.style.width = w + 'px'; return i; };
 
@@ -837,25 +851,30 @@ function drawFore0() {
 
 // ---- the view: which kind of vehicle, and for buses which area. A change loads the page again with ?show=ID, so every tab starts clean.
 const OF = { brisbane: 'Brisbane\'s', ipswich: 'Ipswich\'s', logan: 'Logan\'s', redlands: 'Redlands\'', 'moreton-bay': 'Moreton Bay\'s', 'gold-coast': 'the Gold Coast\'s', 'sunshine-coast': 'the Sunshine Coast\'s', all: 'South East Queensland\'s' };
-function scopeBar(R, sc) {
-  const show = (id) => location.assign(`?show=${id}${location.hash}`), names = Object.fromEntries(R.areas.map(([id, name]) => [id, name]));
-  const kinds = [...new Set(R.scopes.map((s) => s.mode))], mine = R.scopes.filter((s) => s.mode === sc.mode);
-  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Kind of vehicle' }, ...kinds.map((m) => { const b = el('button', { type: 'button', textContent: VOC[m].label, onclick: () => m === sc.mode || show(R.scopes.find((s) => s.mode === m).id) }); b.setAttribute('aria-pressed', m === sc.mode); return b; }));
-  const pickArea = mine.length > 1 ? el('select', { id: 'sarea', 'aria-label': 'Area', onchange: () => show(pickArea.value) }, ...mine.map((s) => el('option', { value: s.id, textContent: s.area === 'all' ? 'All areas' : names[s.area] }))) : null;
-  if (pickArea) pickArea.value = sc.id;
-  $('scope').replaceChildren(...[seg, pickArea ? el('label', { class: 'inline' }, el('span', { textContent: 'Area' }), pickArea) : null].filter(Boolean));
+let markScope = () => {};
+function scopeBar(R) {
+  const names = Object.fromEntries(R.areas.map(([id, name]) => [id, name])), kinds = [...new Set(R.scopes.map((s) => s.mode))], of = (m) => R.scopes.filter((s) => s.mode === m), first = (m) => of(m)[0].id;
+  const early = (id) => read(`data/scope/${id}.json`);   // the mouse is on the button: the numbers are on their way before the click
+  const btns = kinds.map((m) => el('button', { type: 'button', textContent: VOC[m].label, onclick: () => m === shownKind || show(first(m)), onpointerenter: () => early(first(m)), onfocus: () => early(first(m)) }));
+  const seg = el('div', { class: 'seg slide', role: 'group', 'aria-label': 'Kind of vehicle' }, el('i', { class: 'thumb', 'aria-hidden': 'true' }), ...btns); seg.style.setProperty('--n', kinds.length);
+  const split = kinds.find((m) => of(m).length > 1), pickArea = split ? el('select', { id: 'sarea', 'aria-label': 'Area', onchange: () => show(pickArea.value) }, ...of(split).map((s) => el('option', { value: s.id, textContent: s.area === 'all' ? 'All areas' : names[s.area] }))) : null;
+  const areaBox = pickArea ? el('label', { class: 'inline' }, el('span', { textContent: 'Area' }), pickArea) : null;
+  let shownKind;
+  // the kinds without areas keep the room of the area list, so the buttons stay where they are
+  markScope = (id) => { shownKind = R.scopes.find((s) => s.id === id).mode; btns.forEach((b, i) => b.setAttribute('aria-pressed', kinds[i] === shownKind)); seg.style.setProperty('--k', kinds.indexOf(shownKind)); if (pickArea) { areaBox.classList.toggle('off', shownKind !== split); if (shownKind === split) pickArea.value = id; } };
+  $('scope').replaceChildren(...[seg, areaBox].filter(Boolean));
 }
-// the fixed texts of the page (index.html) are written for Brisbane's buses: say them for the view on show
+// the fixed texts of the page (index.html) are written for Brisbane's buses: kept as written, and said again for each view on show. "Your trip" says its own words
+const FIXED = [];
+for (const part of [document.querySelector('nav'), document.querySelector('main')]) {
+  const w = document.createTreeWalker(part, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('#trip') || !n.nodeValue.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let n; (n = w.nextNode());) { const node = n; FIXED.push([node.nodeValue, (t) => { node.nodeValue = t; }]); }
+  for (const e of part.querySelectorAll('[title], [placeholder], [aria-label]')) if (!e.closest('#trip')) for (const a of SAY) if (e.hasAttribute(a)) FIXED.push([e.getAttribute(a), (t) => e.setAttribute(a, t)]);
+}
 function retell() {
   const head = `Where are ${OF[D.area]} ${V.many} delayed?`;
+  for (const [raw, say] of FIXED) say(words(raw));
   document.title = head; document.querySelector('h1').textContent = head; $('ovq').textContent = `How are ${OF[D.area]} ${V.many} running?`;
-  if (D.mode !== 'bus') LOOKS.swings = 'Fine on some trips, late on others. The cause changes from trip to trip.';
-  if (!SWAP) return;
-  for (const part of [document.querySelector('nav'), document.querySelector('main')]) {
-    const w = document.createTreeWalker(part, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('#trip') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });   // "Your trip" says its own words
-    for (let n; (n = w.nextNode());) n.nodeValue = words(n.nodeValue);
-    for (const e of part.querySelectorAll('[title], [placeholder], [aria-label]')) if (!e.closest('#trip')) for (const a of SAY) if (e.hasAttribute(a)) e.setAttribute(a, words(e.getAttribute(a)));
-  }
 }
 
 // ---- 4. how it works
@@ -888,17 +907,56 @@ function how() {
   howFor();
 }
 
-try {
-  const R = await get('data/report.json'), want = new URLSearchParams(location.search).get('show'), sc = R.scopes.find((s) => s.id === want) || R.scopes[0];
-  D = { ...R, ...(await get(`data/scope/${sc.id}.json`)) };
-  scopeBar(R, sc); speak(D.mode); retell();
+// ---- one view after another, without loading the page again
+const load = async (id) => { const [R, s] = await Promise.all([read('data/report.json'), read(`data/scope/${id}.json`)]); return { ...R, ...s }; };
+function draw() {
+  speak(D.mode); retell();
   const span = D.dayCount ? `${D.dayCount} ${D.kind}${D.dayCount > 1 ? 's' : ''}${D.today ? ' and today so far' : ''}` : `${D.hours} hours of data`;
   $('basis').textContent = D.trips ? `${fmt(D.trips)} ${V.one} ${D.trips === 1 ? 'trip' : 'trips'}, ${fmt(D.visits)} ${D.visits === 1 ? V.stop : V.stops}, ${span} up to ${clock(D.last)}.${D.gap >= 120 ? ` Read about every ${Math.round(D.gap / 60)} min.` : ''}` : `No ${V.many} seen yet.`;
   overview(); routesTab(); how();
+}
+const bars = () => [...document.querySelectorAll('#ovout .hours .col i')];
+function turnTo(next) {
+  const was = bars().map((b) => b.getBoundingClientRect().height), folds = [...document.querySelectorAll('#ovout details')].map((d) => d.open);
+  D = next; routeSel = lastRoute = ''; picked = null; showAll = false; if (IX) narrow();
+  for (const p of D.places) if (!known.has(p.id)) known.set(p.id, p.at);
+  draw();
+  document.querySelectorAll('#ovout details').forEach((d, i) => { d.open = !!folds[i]; });
+  if (group === 'find' && !$('fix').hidden) fix();
+  if (map && $('showbuses').checked) buses(); else if (LIVE && Date.now() - LIVE.at < 90000) tally(LIVE.l); else now();
+  // each hour bar grows or shrinks from the height it had
+  if (!calm) bars().forEach((b, i) => { const h = b.getBoundingClientRect().height; if (h && was.length) b.animate([{ transform: `scaleY(${(was[i] || 0) / h})` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.7,.2,1)' }); });
+}
+let asked = 0;
+async function show(id, keep = true) {
+  const me = ++asked, root = document.documentElement, main = document.querySelector('main'); markScope(id);   // the button answers at once; the last click counts
+  const slow = setTimeout(() => { if (me === asked) main.classList.add('wait'); }, 150);
+  try {
+    const next = await load(id); if (me !== asked) return;
+    if (keep) history.pushState(null, '', `?show=${id}${location.hash}`);
+    main.classList.remove('wait');
+    if (calm || !document.startViewTransition) return turnTo(next);
+    root.classList.add('turning');   // the header text and the page below it fade from the old view to the new one; the buttons stay as they are
+    const t = document.startViewTransition(() => turnTo(next)); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (me === asked) root.classList.remove('turning'); });
+    await t.updateCallbackDone;
+  } catch (e) { console.error(e); if (me === asked) { markScope(D.id); $('basis').textContent = 'These numbers could not be loaded. Please try again.'; } }
+  finally { clearTimeout(slow); if (me === asked) main.classList.remove('wait'); }
+}
+const wanted = (R) => { const id = new URLSearchParams(location.search).get('show'); return (R.scopes.find((s) => s.id === id) || R.scopes[0]).id; };
+function openHash() {
   const [h, ...arg] = location.hash.replace(/^#\/?/, '').split(':'), t = leaves.find((x) => x.getAttribute('aria-controls') === h) || (tops.some((x) => x.dataset.g === h) ? firstOf(h) : null);
   if (t) open(t); else if (h === 'how') $('how').open = true;
   if (h === 'life' && arg[0]) openTrip(arg.map((x) => (/^\d+$/.test(x) ? +x : undefined)));   // a pattern asked for by a link from another view
-  scrollTo(0, 0);
+  return t;
+}
+
+try {
+  const R = await read('data/report.json');
+  D = await load(wanted(R));
+  scopeBar(R); markScope(D.id); draw(); openHash(); scrollTo(0, 0);
+  addEventListener('popstate', async () => { const id = wanted(R); if (id !== D.id) await show(id, false); else markScope(id); if (!openHash() && !location.hash) open($('t-ov')); });   // the back button of the browser
+  // the small files (train, ferry, tram) are fetched once the page is quiet
+  setTimeout(() => { if (!navigator.connection?.saveData) for (const m of new Set(R.scopes.map((s) => s.mode))) if (m !== 'bus') read(`data/scope/${R.scopes.find((s) => s.mode === m).id}.json`); }, 1200);
 } catch (e) { console.error(e); $('basis').textContent = 'The saved data could not be loaded. Please try again.'; }
 now();
 setInterval(() => document.hidden || $('showbuses').checked || now(), 60000);
