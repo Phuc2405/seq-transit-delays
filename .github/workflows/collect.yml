@@ -47,7 +47,7 @@ jobs:
           git push -q -f origin next:data
 
       - name: Work out the numbers
-        run: node --max-old-space-size=6144 scripts/analyse.mjs > /dev/null
+        run: node --max-old-space-size=12288 scripts/analyse.mjs > /dev/null
         env:
           SEQ_DATA: store
           SEQ_OUT: out/data
