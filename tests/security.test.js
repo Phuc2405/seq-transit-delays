@@ -40,7 +40,9 @@ test('the scheduled job: no stored key, nothing started by outsiders, each job w
   }
   const y = Object.fromEntries(all)['collect.yml'].replace(/\r/g, ''), job = (n) => new RegExp(`\\n  ${n}:\\n([\\s\\S]*?)(?=\\n  [\\w-]+:\\n|$)`).exec(y)[1];
   assert.match(y, /\npermissions: \{\}/);
-  for (const n of ['read', 'publish']) assert.doesNotMatch(job(n), /actions: write/, n);
+  for (const n of ['read', 'publish', 'keep-day']) assert.doesNotMatch(job(n), /actions: write/, n);
+  assert.doesNotMatch(job('keep-day'), /push[^\n]* (-f|--force|\+)/);   // the kept days are only added to
+  assert.equal([...y.matchAll(/push -q -f origin (\S+)/g)].map((m) => m[1]).join(), 'next:data');
   assert.match(job('next'), /name: every-5-minutes/);            // the timer
   assert.doesNotMatch(job('next'), /needs:|contents: write/);    // a reading that fails must not end the chain
   assert.match(y, /group: read-the-feed\n  cancel-in-progress: false/);   // never two chains

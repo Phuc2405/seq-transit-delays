@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write   # the `data` branch
+    outputs:
+      day: ${{ steps.due.outputs.day }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -45,6 +47,14 @@ jobs:
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Data up to $(date -u +%FT%TZ)"
           git push -q -f origin next:data
+
+      - name: Is a finished day still to be kept
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(TZ=Australia/Brisbane date -d '30 hours ago' +%F)   # a day is over at 6:00 the next morning
+          if [ -f "store/stops-$day.csv.gz" ] && ! gh api "repos/$GITHUB_REPOSITORY/contents/days/$day.json?ref=history" --silent; then echo "day=$day" >> "$GITHUB_OUTPUT"; fi
 
       - name: Work out the numbers
         run: node --max-old-space-size=12288 scripts/analyse.mjs > /dev/null
@@ -72,6 +82,41 @@ jobs:
     steps:
       - name: Publish the numbers
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5.0.1
+
+  # Once a day: the finished day in a few KB, on the branch `history`. That branch is only added to, never written over.
+  keep-day:
+    needs: read
+    if: ${{ needs.read.outputs.day }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the `history` branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: data
+          path: store
+          fetch-depth: 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: history
+          path: history
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 24
+      - name: Sum up the day
+        run: node --max-old-space-size=6144 scripts/keep-days.mjs
+        env:
+          SEQ_DATA: store
+          SEQ_KEEP: history
+      - name: Keep it
+        working-directory: history
+        run: |
+          git add days
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Days up to $(ls days | tail -1 | cut -c1-10)"
+          git push -q origin HEAD:history
 
   # Depends on no other job, so a reading that fails does not end the chain. A new run waits until this one is over, and at
   # most one can wait (see `concurrency`), so there is never more than one chain.

@@ -40,10 +40,7 @@ const hoursOf = (m) => Math.round(pollTimes.filter((x, i) => x >= since[m] - 60 
 const daysOf = (m) => (full.length ? days.filter((d) => Date.parse(d + 'T05:00:00+10:00') / 1000 >= since[m] - 900).length : 0);
 
 // a bus route belongs to the area where most of its stops were passed; a road piece to the area it lies in
-const areaAt = new Map(), at = (id) => { if (!areaAt.has(id)) areaAt.set(id, stops[id] ? A.areaOf(stops[id].slice(1)) : null); return areaAt.get(id); };
-const count = new Map();
-for (const t of byMode.bus) { const k = short(t.route); if (!count.has(k)) count.set(k, {}); const c = count.get(k); for (const s of t.stops) { const a = at(s.stop); if (a) c[a] = (c[a] || 0) + 1; } }
-const routeArea = new Map([...count].map(([k, c]) => [k, Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || 'brisbane']));
+const routeArea = A.routeAreas(byMode.bus, stops, (t) => short(t.route));
 const inScope = (m, a, route) => modeOf(route) === m && (a === 'all' || routeArea.get(short(route)) === a);
 
 // every section, not only the worst ones: the page can then show all the pieces of one route
