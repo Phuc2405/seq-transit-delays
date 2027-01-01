@@ -27,7 +27,7 @@ test('the page builds text with textContent: no HTML strings, no eval, no inline
 });
 
 test('no key, token or .env in what is published', () => {
-  for (const f of ['api/live.js', 'lib/summary.js', 'lib/track.js', 'lib/protobuf.js', 'public/app.js', 'public/plan.js', 'public/index.html', 'vercel.json'])
+  for (const f of ['api/live.js', 'lib/summary.js', 'lib/track.js', 'lib/protobuf.js', 'lib/names.js', 'public/app.js', 'public/plan.js', 'public/index.html', 'vercel.json'])
     assert.doesNotMatch(read(f), /process\.env|api[_-]?key|secret|password|authorization|bearer/i, f);
   assert.match(read('.gitignore'), /\.env\*/); assert.match(read('.vercelignore'), /^\/data$/m);   // the collected raw data stays on the PC; '/data' and not 'data', which would also drop public/data
 });
@@ -48,11 +48,12 @@ test('the scheduled job: no stored key, nothing started by outsiders, each job w
   assert.match(y, /group: read-the-feed\n  cancel-in-progress: false/);   // never two chains
 });
 
-test('the server function answers GET only and asks only Translink', async () => {
+test('the server function answers GET only and asks only Translink, and our own published names', async () => {
   const res = { head: {}, setHeader(k, v) { this.head[k] = v; }, end(b) { this.body = b; } };
   await live({ method: 'POST' }, res);
   assert.equal(res.statusCode, 405);
-  const src = read('api/live.js');
+  const src = read('api/live.js'), names = read('lib/names.js');
   assert.deepEqual([...src.matchAll(/https?:\/\/[^'"`\s]+/g)].map((m) => m[0]), ['https://gtfsrt.api.translink.com.au/api/realtime/SEQ/']);
-  assert.doesNotMatch(src, /req\.(query|body|url|headers)/);   // nothing a visitor sends can change what is fetched
+  assert.deepEqual([...names.matchAll(/https?:\/\/[^'"`\s]+/g)].map((m) => m[0]), ['https://phuc2405.github.io/seq-transit-delays/data/names.json']);
+  assert.doesNotMatch(src + names, /req\.(query|body|url|headers)/);   // nothing a visitor sends can change what is fetched
 });

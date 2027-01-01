@@ -1,11 +1,11 @@
 // The one server function: reads the Translink feeds (free, no key) and answers with a small summary.
 // Everybody who opens the page inside the same 20 seconds shares one answer, so Translink is asked once, not once per visitor.
 import { summarise } from '../lib/summary.js';
-import routes from '../lib/routes.js';
-import stops from '../lib/stops.js';
+import { reader } from '../lib/names.js';
 
 const BASE = 'https://gtfsrt.api.translink.com.au/api/realtime/SEQ/';
 const KEEP = 20_000;
+const names = reader();
 let saved = null, pending = null;
 
 async function feed(name) {
@@ -15,7 +15,7 @@ async function feed(name) {
 }
 
 async function load() {
-  const [vehicles, trips, alerts] = await Promise.all([feed('VehiclePositions'), feed('TripUpdates'), feed('alerts')]);
+  const [vehicles, trips, alerts, { routes, stops }] = await Promise.all([feed('VehiclePositions'), feed('TripUpdates'), feed('alerts'), names()]);
   saved = { at: Date.now(), body: JSON.stringify(summarise({ vehicles, trips, alerts }, routes, stops)) };
   return saved;
 }

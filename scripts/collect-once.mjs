@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { execFileSync } from 'node:child_process';
 import { Tracker, parseTrips, parseTracked } from '../lib/track.js';
+import { outdated } from '../lib/history.js';
 
 const DIR = process.env.SEQ_DATA && path.resolve(process.env.SEQ_DATA), LIB = path.resolve(import.meta.dirname, '../lib');
 if (!DIR) { console.error('SEQ_DATA is not set: say where the data of this reader is kept'); process.exit(1); }
@@ -52,7 +53,8 @@ async function schedule() {   // the timetable, at most once a week: names for l
   fs.rmSync(zip);
   fs.mkdirSync(path.join(DIR, 'lib'), { recursive: true });
   for (const f of ['routes.js', 'stops.js']) fs.copyFileSync(path.join(LIB, f), path.join(DIR, 'lib', f));
-  for (const f of fs.readdirSync(DIR)) if (/^schedule-.*\.json$/.test(f) && !f.includes(day())) fs.rmSync(path.join(DIR, f));
+  // trip numbers change with the timetable: an older one stays while trips seen under it are still counted, or they would lose their direction and sign
+  const old = day(Date.now() - (KEEP_DAYS + 1) * 864e5); for (const f of outdated(fs.readdirSync(DIR), old)) fs.rmSync(path.join(DIR, f));
   console.log('timetable refreshed');
 }
 

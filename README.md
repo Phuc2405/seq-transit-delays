@@ -21,7 +21,7 @@ Where are buses, trains, ferries and trams in South East Queensland delayed? Whi
 A row counts as an observation only when `live` is 1 (a bus was sending its position) and the stop was passed while we were watching.
 
 Data: Translink, Queensland Government, CC BY 4.0, changed and summarised here. Not affiliated with or endorsed by Translink. It may contain errors.
-- Online: https://seq-transit-delays.vercel.app. The page's own files go up with `npx --yes vercel deploy --prod --yes` in this folder (`public/`, `api/` and `lib/`, see `.vercelignore`). Its numbers do not: `/data/...` is passed on by `api/data.js` from what the scheduled job published last. The security headers are in `vercel.json` and the local server sends the same ones; `tests/security.test.js` guards them.
+- Online: https://seq-transit-delays.vercel.app. The page's own files go up with `npx --yes vercel deploy --prod --yes` in this folder (`public/`, `api/` and `lib/`, see `.vercelignore`). Its numbers do not: `/data/...` is passed on by `api/data.js` from what the scheduled job published last, and the route and stop names of the vehicles on the road now come from its `names.json` (`lib/names.js`), so a new timetable needs no new upload. The security headers are in `vercel.json` and the local server sends the same ones; `tests/security.test.js` guards them.
 
 ## Rights
 

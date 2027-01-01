@@ -1,6 +1,7 @@
 // data/*.csv -> public/data/:
 //   report.json     what was watched, and the list of views
 //   scope/ID.json   one view: one kind of vehicle (bus, train, ferry, tram) and, for buses, one area or all of them
+//   names.json      every route and stop name of the timetable, for the vehicles on the road now (api/live.js)
 //   routes.json     the list of stop patterns, stops.json their stops, route/N.json one pattern with each run (read when it is picked)
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import * as A from '../lib/analyse.js'; import { daysToUse, hoursRead, twoWeeks, watched } from '../lib/history.js'; import stops from '../lib/stops.js'; import routes from '../lib/routes.js';
@@ -84,6 +85,7 @@ const fresh = (d) => { const p = path.join(OUT, d); fs.rmSync(p, { recursive: tr
 fs.mkdirSync(OUT, { recursive: true });
 const sc = fresh('scope'); for (const s of scopes) fs.writeFileSync(path.join(sc, s.id + '.json'), JSON.stringify(s));
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report));
+fs.writeFileSync(path.join(OUT, 'names.json'), JSON.stringify({ routes, stops: Object.fromEntries(Object.entries(stops).map(([id, s]) => [id, s[0]])) }));
 const one = fresh('route');
 lives.forEach(({ shape, ids, route, ...l }, n) => fs.writeFileSync(path.join(one, n + '.json'), JSON.stringify({ ...l, short: name(route)[0], long: name(route)[1], at: ids.map((id) => stops[id]?.slice(1) || null), path: shapes[shape] || null })));
 // t: the timetable of the pattern, seconds from its first stop (the middle of what its runs had planned from stop to stop)
