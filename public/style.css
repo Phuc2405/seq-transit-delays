@@ -267,9 +267,11 @@ span.soft { color:var(--soft) }
 .toplist button { width:100%; display:grid; grid-template-columns:44px minmax(0,1fr) 110px auto; gap:2px 10px; align-items:center; text-align:left; font:inherit; font-size:14px; background:none; border:0; border-top:1px solid var(--line); padding:7px 4px; cursor:pointer; color:inherit }
 .toplist button:hover { background:#e9edf2 }
 .toplist .nm { color:var(--soft); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.toplist .nm.wide2 { grid-column:1/4; color:var(--ink); font-size:14px; white-space:normal }
+.toplist button:has(.wide2) { grid-template-columns:minmax(0,1fr) auto }
+.toplist .nm.wide2 { color:var(--ink); font-size:14px; white-space:normal }
 .toplist .num { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right }
 .toplist .meter3 { min-width:0 }
+@media (max-width:1100px) { .ovcols { grid-template-columns:minmax(0,1fr) } }
 .card .link { padding:6px 0 0 }
 .meter3 { display:flex; gap:2px; height:10px; min-width:150px }
 .meter3 i { display:block; height:10px; min-width:2px; border-radius:2px }
