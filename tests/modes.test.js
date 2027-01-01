@@ -1,5 +1,5 @@
 // Trains, ferries and trams: lost time in 2 parts (standing at a station, moving to the next). Buses keep their own measure. Areas for buses.
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as A from '../lib/analyse.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as A from '../lib/analyse.js'; import allStops from '../lib/stops.js'; import allRoutes from '../lib/routes.js';
 const stops = { A: ['A station, platform 1', -27.5, 153.0], B: ['B station, platform 1', -27.49, 153.0] };
 const T0 = 1797800000;
 // each train: [comes in at A, leaves A, comes in at B], in seconds against the timetable (which gives one time per station)
@@ -87,11 +87,10 @@ test('the word swap leaves every stop name of the network as it is', () => {
   for (const n of ['Elizabeth Street Stop 82', 'Gladstone Rd at Gair Park, stop 17', 'Capalaba bus station, stop A', 'Creek Rd at Carina Bus Depot', 'Eight Mile Plains routing stop', 'Old Cleveland Road']) assert.equal(n.replace(re, 'X'), n);
   // sentences are still swapped
   assert.equal('3 stops, a bus about every 15 min. Next stop Cultural Centre station'.replace(re, 'X'), '3 X, a X about every 15 min. Next X Cultural Centre station');
-  // every name in the saved data, when the data is there
-  const file = new URL('../public/data/stops.json', import.meta.url);
-  if (!fs.existsSync(file)) return;
-  const S = JSON.parse(fs.readFileSync(file, 'utf8')), names = (Array.isArray(S) ? S : Object.values(S)).map((x) => (Array.isArray(x) ? x[0] : x.name)).filter((n) => typeof n === 'string');
-  assert.deepEqual(names.filter((n) => n.replace(re, 'X') !== n), []);
+  // every stop name of the whole timetable, and the names of the routes that are not buses (only those views swap words)
+  const hit = (n) => n.replace(re, 'X') !== n;
+  assert.deepEqual(Object.values(allStops).map((x) => x[0]).filter(hit), []);
+  assert.deepEqual(Object.values(allRoutes).filter((x) => x[2] !== 'bus').map((x) => x[1]).filter(hit), []);
 });
 
 test('arrive by: the latest departure that is in time 9 times out of 10, and later ones with their share', async () => {

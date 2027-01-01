@@ -15,7 +15,7 @@ const up = (s) => s[0].toUpperCase() + s.slice(1);
 // lit('bus') keeps a word as written (a bus leg inside the train view): an invisible mark in front, taken out again when the text is put on screen
 const lit = (s) => '\u2060' + s;
 // the words inside the name of a stop are left alone: "Elizabeth Street Stop 82", "Capalaba bus station, stop A", "Carina Bus Depot"
-const WORD = /\u2060?\b(?:[Bb]us(?:es)?(?! (?:[Ss]tation|[Dd]epot|[Ii]nterchange))|roads?|(?<!routing |[Aa]rrivals? |[Tt]emp(?:orary)? )[Ss]tops?(?! ?\d| [A-Z]\b))\b/g;
+const WORD = /\u2060?\b(?:(?<!\bL\d )[Bb]us(?:es)?(?! (?:[Ss]tation|[Dd]epot|[Ii]nterchange))|roads?|(?<!routing |District |\bL\d bus |[Aa]rrivals? |[Tt]emp(?:orary)? )[Ss]tops?(?! ?\d| [A-Z]\b))\b/g;
 const words = (s) => (typeof s !== 'string' ? s : (SWAP ? s.replace(WORD, (m) => (m[0] === '\u2060' ? m : SWAP[m])) : s).replaceAll('\u2060', ''));
 function speak(mode) {
   V = VOC[mode] || VOC.bus;
