@@ -2,7 +2,7 @@
 // collect.mjs is the same reader for a computer that stays on. Both write the same rows and files.
 //   SEQ_DATA=store node scripts/collect-once.mjs
 // Kept in SEQ_DATA between looks: state.json.gz (trips under way), the day's CSV files, the timetable summaries, and
-// lib/ (route and stop names of that timetable). Days older than 21 are deleted.
+// lib/ (route and stop names of that timetable, and of routes and stops that left it in the last 22 days: gone-names.json). Days older than 21 are deleted.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -56,8 +56,10 @@ async function schedule() {   // the timetable, at most once a week: names for l
   console.log('timetable refreshed');
 }
 
+const stored = () => { for (const f of ['routes.js', 'stops.js']) { const p = path.join(DIR, 'lib', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(LIB, f)); } };
+stored();   // a new timetable is added to the stored names, so a route that left it keeps its name while its trips are still counted (build_schedule.py)
 try { await schedule(); } catch (e) { console.error('timetable not refreshed: ' + e.message); }
-for (const f of ['routes.js', 'stops.js']) { const p = path.join(DIR, 'lib', f); if (fs.existsSync(p)) fs.copyFileSync(p, path.join(LIB, f)); }   // the analysis that follows reads the names of the stored timetable
+stored();   // the analysis that follows reads the names of the stored timetable
 
 const was = fs.existsSync(STATE) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(STATE)).toString('utf8')) : null;
 const [tu, vp] = await Promise.all([feed('TripUpdates'), feed('VehiclePositions')]);
